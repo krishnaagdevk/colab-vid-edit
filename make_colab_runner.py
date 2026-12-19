@@ -6,13 +6,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 INTRO = """# RavenEdge AI Video Editor — One-Click Colab Runner
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/YOUR_ORG/ravenedge-video-editor/blob/main/colab_runner.ipynb)
+> **Before clicking "Open in Colab" from GitHub:** replace `YOUR_GITHUB_USERNAME` in `README.md` and `REPO_URL` below with your GitHub username after pushing this repo, **or** upload `colab_runner.ipynb` directly to [Google Colab](https://colab.research.google.com/).
 
 Run the cells below in order:
 1. **Keep-Alive (Recommended for long renders)** — starts a Python background heartbeat and injects/prints the JS keep-alive snippet.
 2. **Cell 1 — One-Click Setup** — clones/updates the repo, detects GPU (`h264_nvenc` with `libx264` CPU fallback), and installs FFmpeg + Python dependencies.
-3. **Cell 2 — Input Configuration** — provide your video(s) via Colab upload, Google Drive mount, or local path, plus `instructions.md` or inline instructions.
-4. **Cell 3 — Edit, Render & Export** — runs transcription, planning, rendering, QC, and saves/downloads the final video."""
+3. **Cell 2 — Input Configuration** — upload your video(s) (or mount Google Drive), add your free `GEMINI_API_KEY`, and write a simple prompt or `instructions.md`.
+4. **Cell 3 — Edit, Render & Export** — runs Gemini AI planning, rendering, QC, and saves/downloads the final video."""
 
 KEEP_ALIVE_CELL = """#@title Keep-Alive (Prevent Colab Session Timeout)
 import threading, time
@@ -58,18 +58,23 @@ print("\\nIf Colab's iframe sandbox blocks access to #top-toolbar, paste this in
 print(bookmarklet)"""
 
 CELL_1_SETUP = """#@title Cell 1 — One-Click Setup
-REPO_URL = "https://github.com/YOUR_ORG/ravenedge-video-editor.git" #@param {type:"string"}
+REPO_URL = "" #@param {type:"string"}
 REPO_DIR = "/content/ravenedge-video-editor" #@param {type:"string"}
 BRANCH = "main" #@param {type:"string"}
 
 import os, shutil, subprocess, sys, tarfile, urllib.request
 
-if not os.path.exists(REPO_DIR):
-    if REPO_URL and "YOUR_ORG" not in REPO_URL:
+if os.path.exists(os.path.join(os.getcwd(), "src", "engine.py")):
+    REPO_DIR = os.getcwd()
+    print("Using existing local repo:", REPO_DIR)
+elif not os.path.exists(os.path.join(REPO_DIR, "src", "engine.py")):
+    if REPO_URL and "YOUR_" not in REPO_URL:
         subprocess.run(["git", "clone", "-b", BRANCH, REPO_URL, REPO_DIR], check=True)
     else:
-        os.makedirs(REPO_DIR, exist_ok=True)
-        print("Set REPO_URL to your GitHub repo URL, or upload repo files into", REPO_DIR)
+        raise RuntimeError(
+            "Set REPO_URL to your GitHub repo URL (e.g. https://github.com/<user>/ravenedge-video-editor.git) "
+            "and re-run Cell 1."
+        )
 elif os.path.exists(os.path.join(REPO_DIR, ".git")):
     subprocess.run(["git", "-C", REPO_DIR, "pull", "--ff-only"], check=False)
 
@@ -147,7 +152,9 @@ lufs: -14
 headline: Let's grow
 accent: smarter.
 tagline: WEBSITES · APPS · SOFTWARE · AI · AUTOMATION
-fixes: revenue -> RavenEdge, Raven Edge -> RavenEdge, Ravanesh -> RavenEdge\"\"\" #@param {type:"string"}
+fixes: revenue -> RavenEdge, Raven Edge -> RavenEdge, Ravanesh -> RavenEdge
+
+Prompt for Gemini: Edit this talking-head video into a tight, engaging green-themed short for RavenEdge. Remove dead air, pauses, false starts, and retakes. Highlight key words in captions, add punch titles and service pills where helpful, and finish with a 2.4s RavenEdge end card.\"\"\" #@param {type:"string"}
 
 import glob, os, shutil
 
