@@ -52,6 +52,8 @@ def test_instructions_and_themes():
     assert plan["style"]["accent"] == "#12965A"
     assert plan["fixes"]["1"] == "RavenEdge"
     assert plan["end_card"]["headline"] == "Let's grow"
+    cleaned = E._strip_additional_props(E.LLM_SCHEMA)
+    assert "additionalProperties" not in json.dumps(cleaned)
     print("instructions & green theme: ok")
 
 

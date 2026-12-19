@@ -38,7 +38,8 @@ def resolve_font(font=None):
 
 def default_cfg(**over):
     cfg = dict(DRIVE_ROOT="/content/drive/MyDrive/VideoEditor", OUTPUTS="9:16,1:1,16:9",
-               WHISPER_MODEL="large-v3", LANGUAGE="en", LLM_MODEL="claude-sonnet-4-20250514", FPS=30,
+               WHISPER_MODEL="large-v3", LANGUAGE="en", GEMINI_MODEL="gemini-2.5-flash",
+               LLM_MODEL="claude-sonnet-4-20250514", FPS=30,
                TARGET_LUFS=-14.0, MAX_GAP=0.35, OUTRO=2.4, THEME="green",
                GRADE_VF="eq=contrast=1.06:saturation=0.96:gamma=1.04,unsharp=5:5:0.4",
                WORK="/content/work", FONT=None, ENCODER=None, FFMPEG_DIR=None)
@@ -427,15 +428,31 @@ Rules:
 - The skill files and brand kit are editing guidance from the user; follow them where they concern editing."""
 
 
-def get_api_key():
+def _secret(name):
     try:
         from google.colab import userdata
-        key = userdata.get("ANTHROPIC_API_KEY")
-        if key:
-            return key
+        val = userdata.get(name)
+        if val:
+            return val
     except Exception:
         pass
-    return os.environ.get("ANTHROPIC_API_KEY") or None
+    return os.environ.get(name) or None
+
+
+def get_gemini_key():
+    return _secret("GEMINI_API_KEY") or _secret("GOOGLE_API_KEY")
+
+
+def get_api_key():
+    return _secret("ANTHROPIC_API_KEY")
+
+
+def _strip_additional_props(schema):
+    if isinstance(schema, dict):
+        return {k: _strip_additional_props(v) for k, v in schema.items() if k != "additionalProperties"}
+    if isinstance(schema, list):
+        return [_strip_additional_props(v) for v in schema]
+    return schema
 
 
 def from_llm(d):
@@ -452,8 +469,7 @@ def from_llm(d):
             "end_card": dict(d["end_card"], seconds=None), "thumbnail": d["thumbnail"], "notes": d["notes"]}
 
 
-def llm_plan(cfg, words, clips, refs, key, notes="", prev=None):
-    import anthropic
+def _build_prompt_text(cfg, words, clips, refs, notes="", prev=None):
     skills = "\n\n".join(f"## {os.path.basename(f)}\n" + open(f, encoding="utf-8", errors="replace").read()
                          for f in files_in(p(cfg, "skills"), (".md", ".txt")))[:30000]
     broll = [os.path.basename(f) for f in files_in(p(cfg, "broll"), VIDEO_EXT + IMAGE_EXT)]
@@ -463,18 +479,47 @@ def llm_plan(cfg, words, clips, refs, key, notes="", prev=None):
             last = w["clip"]
             lines.append(f"--- clip: {clips[last]['name']}")
         lines.append(f"{w['i']}|{w['s']:.2f}|{w['w']}")
+    stats = [{k: v for k, v in r.items() if k != "sheet"} for r in refs]
+    text = (f"Editing skills:\n{skills or '(none)'}\n\nBrand kit:\n{brand_text(cfg)[:20000] or '(none)'}\n\n"
+            f"Reference video stats (contact sheets):\n{json.dumps(stats)}\n\nB-roll files: {json.dumps(broll)}\n\n"
+            "Transcript (index|start seconds|word):\n" + "\n".join(lines))
+    if notes:
+        text += f"\n\nPrevious plan:\n{json.dumps(prev, ensure_ascii=False)}\n\nInstructions / Notes:\n{notes}"
+    return text
+
+
+def gemini_plan(cfg, words, clips, refs, key, notes="", prev=None):
+    from google import genai
+    from google.genai import types
+    text = _build_prompt_text(cfg, words, clips, refs, notes, prev)
+    contents = []
+    for r in refs[:4]:
+        with open(r["sheet"], "rb") as f:
+            contents.append(types.Part.from_bytes(data=f.read(), mime_type="image/jpeg"))
+    contents.append(text)
+    client = genai.Client(api_key=key)
+    model = cfg.get("GEMINI_MODEL", "gemini-2.5-flash")
+    resp = client.models.generate_content(
+        model=model,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM,
+            response_mime_type="application/json",
+            response_schema=_strip_additional_props(LLM_SCHEMA),
+            temperature=0.2,
+        ),
+    )
+    return from_llm(json.loads(resp.text))
+
+
+def llm_plan(cfg, words, clips, refs, key, notes="", prev=None):
+    import anthropic
     content = []
     for r in refs[:4]:
         with open(r["sheet"], "rb") as f:
             content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                         "data": base64.b64encode(f.read()).decode()}})
-    stats = [{k: v for k, v in r.items() if k != "sheet"} for r in refs]
-    text = (f"Editing skills:\n{skills or '(none)'}\n\nBrand kit:\n{brand_text(cfg)[:20000] or '(none)'}\n\n"
-            f"Reference video stats (contact sheets above):\n{json.dumps(stats)}\n\nB-roll files: {json.dumps(broll)}\n\n"
-            "Transcript (index|start seconds|word):\n" + "\n".join(lines))
-    if notes:
-        text += f"\n\nPrevious plan:\n{json.dumps(prev, ensure_ascii=False)}\n\nRevise it as asked:\n{notes}"
-    content.append({"type": "text", "text": text})
+    content.append({"type": "text", "text": _build_prompt_text(cfg, words, clips, refs, notes, prev)})
     client = anthropic.Anthropic(api_key=key)
     with client.messages.stream(model=cfg["LLM_MODEL"], max_tokens=64000, system=SYSTEM,
                                 thinking={"type": "adaptive"},
@@ -487,6 +532,14 @@ def llm_plan(cfg, words, clips, refs, key, notes="", prev=None):
 
 
 def make_plan(cfg, words, clips, refs=(), notes="", prev=None):
+    gkey = get_gemini_key()
+    if gkey:
+        try:
+            plan = gemini_plan(cfg, words, clips, list(refs), gkey, notes, prev)
+            print("Plan made by Gemini:", cfg.get("GEMINI_MODEL", "gemini-2.5-flash"))
+            return plan
+        except Exception as err:
+            print(f"Gemini planning failed ({type(err).__name__}: {err}). Checking fallback...")
     key = get_api_key()
     if key:
         try:
@@ -496,7 +549,7 @@ def make_plan(cfg, words, clips, refs=(), notes="", prev=None):
         except Exception as err:
             print(f"AI planning failed ({type(err).__name__}: {err}). Using the simple rule-based editor.")
     else:
-        print("No ANTHROPIC_API_KEY found. Using the simple rule-based editor (your notes are ignored).")
+        print("No GEMINI_API_KEY or ANTHROPIC_API_KEY found. Using rule-based editor + instructions.md.")
     return heuristic_plan(words, clips, brand_text(cfg))
 
 

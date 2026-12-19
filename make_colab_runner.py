@@ -137,6 +137,8 @@ DRIVE_ROOT = "/content/drive/MyDrive/VideoEditor" #@param {type:"string"}
 OUTPUTS = "9:16" #@param {type:"string"}
 WHISPER_MODEL = "small.en" #@param ["large-v3", "medium", "small", "small.en"]
 LANGUAGE = "en" #@param ["en", "hi", "auto"]
+GEMINI_MODEL = "gemini-2.5-flash" #@param ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]
+GEMINI_API_KEY = "" #@param {type:"string"}
 INSTRUCTIONS_FILE = "" #@param {type:"string"}
 INLINE_INSTRUCTIONS = \"\"\"theme: green
 brand: RavenEdge
@@ -148,6 +150,10 @@ tagline: WEBSITES · APPS · SOFTWARE · AI · AUTOMATION
 fixes: revenue -> RavenEdge, Raven Edge -> RavenEdge, Ravanesh -> RavenEdge\"\"\" #@param {type:"string"}
 
 import glob, os, shutil
+
+if GEMINI_API_KEY.strip():
+    os.environ["GEMINI_API_KEY"] = GEMINI_API_KEY.strip()
+cfg["GEMINI_MODEL"] = GEMINI_MODEL
 
 if INPUT_MODE == "drive_mount":
     from google.colab import drive

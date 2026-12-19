@@ -31,9 +31,12 @@ ravenedge-video-editor/
 5. Run **Cell 2 — Input Configuration** to upload your video(s) (or mount Google Drive) and supply `instructions.md` or inline instructions.
 6. Run **Cell 3 — Edit, Render & Export** to generate the storyboard, render the video(s), run QC (`ffprobe` + `ebur128` + contact sheet), and download/save the result.
 
-## Optional AI Planning
+## Free AI Planning (Google Gemini Free Tier)
 
-Add an `ANTHROPIC_API_KEY` secret in Colab's **Secrets** panel (key icon on the left) for Claude-powered cut/overlay planning. Without a key, the built-in rule-based planner + `instructions.md` parser handles cuts, theme colors, word fixes, captions, and end cards automatically.
+1. Get a free API key from [Google AI Studio](https://aistudio.google.com/) (`GEMINI_API_KEY`).
+2. Either add `GEMINI_API_KEY` in Colab's **Secrets** panel (key icon on the left) or paste it into `GEMINI_API_KEY` in **Cell 2**.
+3. Uses `gemini-2.5-flash` (free tier) to plan cuts, captions, zooms, pills, and punch titles from your transcript and `instructions.md`.
+4. Without any API key, the built-in rule-based planner + `instructions.md` parser still runs everything automatically (silence removal, green/red theme, RavenEdge logo, captions, music/SFX, and `-14 LUFS` loudness).
 
 ## Local Testing
 
