@@ -1,46 +1,33 @@
 # RavenEdge AI Video Editor (Colab + Free Gemini)
 
-Self-contained, automated short-video editing pipeline for talking-head clips (`9:16`, `1:1`, or `16:9`). Uses **Google Colab's free T4 GPU** + **Google Gemini's free tier (`gemini-2.5-flash`)** + FFmpeg + `faster-whisper` + Pillow/ASS to remove dead air/retakes, tone-map HDR footage, add word-by-word animated captions, punch-in framing, pills/punch titles, RavenEdge logo watermark & end card, synthesized music + SFX, and `-14 LUFS` loudness normalization.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/)
 
-## 1. Push This Repo to Your GitHub
+Automated short-video editing pipeline for talking-head clips (`9:16`, `1:1`, or `16:9`). Runs on **Google Colab's free T4 GPU** + **Google Gemini's free tier (`gemini-2.5-flash`)** + FFmpeg + `faster-whisper` + Pillow/ASS:
+- Removes dead air, pauses, false starts, and retakes
+- Tone-maps HDR (HLG/PQ) phone footage to Rec.709
+- Adds word-by-word animated captions, punch-in framing, pills, punch titles, and the RavenEdge logo watermark & end card
+- Generates original background music + SFX and normalizes audio to `-14 LUFS`
 
-Because the "Open in Colab" URL points to a real GitHub repository, push this folder (`colab-vid-edit/`) to your own GitHub account first:
+## How to Use in Google Colab (Zero Setup)
 
-```bash
-cd colab-vid-edit
-git remote add origin https://github.com/<YOUR_GITHUB_USERNAME>/colab-vid-edit.git
-git push -u origin main
-```
-
-Then replace `<YOUR_GITHUB_USERNAME>` in the badge below (or open `colab_runner.ipynb` directly in [Google Colab](https://colab.research.google.com/) via **File → Upload notebook** or **GitHub** tab):
-
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/<YOUR_GITHUB_USERNAME>/colab-vid-edit/blob/main/colab_runner.ipynb)
-
-## 2. How to Run in Google Colab (Free Tier)
-
-1. **Enable Free GPU:** In Colab, go to **Runtime → Change runtime type → T4 GPU** (CPU `libx264` fallback is automatic if no GPU is selected).
-2. **Get a Free Gemini API Key:** Create a free key at [Google AI Studio](https://aistudio.google.com/). Add it as `GEMINI_API_KEY` in Colab's **Secrets** panel (key icon on the left) or paste it into `GEMINI_API_KEY` in **Cell 2**.
-3. **Run the Keep-Alive Cell (Optional for long videos):** Starts a Python background heartbeat + injects/prints the JS keep-alive script to prevent idle disconnects.
-4. **Run Cell 1 — One-Click Setup:** Enter your `REPO_URL` (`https://github.com/<YOUR_GITHUB_USERNAME>/colab-vid-edit.git`) and run. It clones the repo, installs Python dependencies (`faster-whisper`, `google-genai`, etc.), installs FFmpeg (`zscale`, `ass`, `tonemap`), `librsvg2-bin`, and `ArchivoBlack-Regular.ttf`, and verifies GPU/CPU encoding.
-5. **Run Cell 2 — Input Configuration:**
-   - Choose `INPUT_MODE`: `upload` (direct browser upload), `drive_mount` (read from `MyDrive/VideoEditor/raw`), or `path`.
-   - Write a simple prompt in `INLINE_INSTRUCTIONS` (or point `INSTRUCTIONS_FILE` to your `instructions.md`). Example:
-     ```text
-     theme: green
-     brand: RavenEdge
-     Prompt for Gemini: Make a fast-paced reel, cut pauses and retakes, highlight key words, and add a RavenEdge end card.
-     ```
-   - *(Without a `GEMINI_API_KEY`, the built-in rule-based planner + `instructions.md` parser still runs automatically.)*
-6. **Run Cell 3 — Edit, Render & Export:** Transcribes with `faster-whisper`, generates the edit plan with `gemini-2.5-flash`, displays the storyboard, renders the video(s), runs `ffprobe` + `ebur128` QC + contact sheet preview, and downloads/saves the final MP4.
+1. Click the **Open in Colab** badge above (or go to [colab.research.google.com](https://colab.research.google.com/)), select the **GitHub** tab, paste this repository's GitHub URL, and open **`colab_runner.ipynb`**.
+2. Turn on free GPU: **Runtime → Change runtime type → T4 GPU** *(CPU `libx264` fallback is automatic if no GPU is selected)*.
+3. Run the **Keep-Alive** cell (prevents Colab from disconnecting during long renders).
+4. Run **Cell 1 — One-Click Setup** (self-extracts/loads the repo, installs FFmpeg + dependencies, checks GPU).
+5. Run **Cell 2 — Input Configuration**:
+   - Upload your video(s) directly (or mount Google Drive).
+   - Paste your free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/) (or save it in Colab Secrets). *(Optional—works automatically with the built-in rule-based planner too.)*
+   - Edit the simple prompt in `INLINE_INSTRUCTIONS` (or supply `instructions.md`).
+6. Run **Cell 3 — Edit, Render & Export** to transcribe, plan with Gemini, render, run QC, and download your finished video.
 
 ## Repository Structure
 
 ```text
-colab-vid-edit/
-├── colab_runner.ipynb       # One-click Google Colab notebook (Keep-Alive, Setup, Input, Render)
+ravenedge-video-editor/
+├── colab_runner.ipynb       # Self-contained 1-click Google Colab notebook
 ├── make_colab_runner.py     # Generator script for colab_runner.ipynb
 ├── requirements.txt         # Python dependencies
-├── instructions.example.md  # Example custom editing instructions
+├── instructions.example.md  # Example editing prompt / instructions
 ├── src/
 │   ├── __init__.py
 │   ├── engine.py            # Core FFmpeg, Whisper, Gemini/Claude/rule-based planner, render & QC

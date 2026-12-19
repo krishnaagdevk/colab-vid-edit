@@ -1,18 +1,23 @@
 """Generate colab_runner.ipynb for the consolidated RavenEdge AI Video Editor repo."""
+import base64
 import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+
+def _b64(rel_path):
+    with open(os.path.join(HERE, rel_path), "rb") as f:
+        return base64.b64encode(f.read()).decode("ascii")
+
+
 INTRO = """# RavenEdge AI Video Editor — One-Click Colab Runner
 
-> **Before clicking "Open in Colab" from GitHub:** replace `YOUR_GITHUB_USERNAME` in `README.md` and `REPO_URL` below with your GitHub username after pushing this repo, **or** upload `colab_runner.ipynb` directly to [Google Colab](https://colab.research.google.com/).
-
-Run the cells below in order:
-1. **Keep-Alive (Recommended for long renders)** — starts a Python background heartbeat and injects/prints the JS keep-alive snippet.
-2. **Cell 1 — One-Click Setup** — clones/updates the repo, detects GPU (`h264_nvenc` with `libx264` CPU fallback), and installs FFmpeg + Python dependencies.
-3. **Cell 2 — Input Configuration** — upload your video(s) (or mount Google Drive), add your free `GEMINI_API_KEY`, and write a simple prompt or `instructions.md`.
-4. **Cell 3 — Edit, Render & Export** — runs Gemini AI planning, rendering, QC, and saves/downloads the final video."""
+Run the cells below in order (or **Runtime → Run all**):
+1. **Keep-Alive** — prevents Colab idle disconnects during long renders.
+2. **Cell 1 — One-Click Setup** — sets up the editor, detects GPU (`h264_nvenc` with `libx264` CPU fallback), and installs FFmpeg + Python packages.
+3. **Cell 2 — Input Configuration** — upload your video(s) (or mount Google Drive), add your free `GEMINI_API_KEY`, and write a simple prompt.
+4. **Cell 3 — Edit, Render & Export** — runs Gemini AI planning, rendering, QC, and downloads/saves the final video."""
 
 KEEP_ALIVE_CELL = """#@title Keep-Alive (Prevent Colab Session Timeout)
 import threading, time
@@ -57,35 +62,42 @@ bookmarklet = "javascript:" + " ".join(line.strip() for line in JS_KEEP_ALIVE.sp
 print("\\nIf Colab's iframe sandbox blocks access to #top-toolbar, paste this into DevTools Console (F12) or save as a browser bookmarklet:\\n")
 print(bookmarklet)"""
 
-CELL_1_SETUP = """#@title Cell 1 — One-Click Setup
-REPO_URL = "" #@param {type:"string"}
-REPO_DIR = "/content/ravenedge-video-editor" #@param {type:"string"}
-BRANCH = "main" #@param {type:"string"}
+def build_setup_cell():
+    bundle = {
+        "requirements.txt": _b64("requirements.txt"),
+        "src/__init__.py": _b64("src/__init__.py"),
+        "src/engine.py": _b64("src/engine.py"),
+        "src/keep_alive.py": _b64("src/keep_alive.py"),
+        "assets/ravenedge-logo.svg": _b64("assets/ravenedge-logo.svg"),
+    }
+    bundle_json = json.dumps(bundle)
+    return f"""#@title Cell 1 — One-Click Setup
+REPO_URL = "" #@param {{type:"string"}}
+REPO_DIR = "/content/ravenedge-video-editor" #@param {{type:"string"}}
 
-import os, shutil, subprocess, sys, tarfile, urllib.request
+import base64, json, os, shutil, subprocess, sys, tarfile, urllib.request
 
 if os.path.exists(os.path.join(os.getcwd(), "src", "engine.py")):
     REPO_DIR = os.getcwd()
-    print("Using existing local repo:", REPO_DIR)
-elif not os.path.exists(os.path.join(REPO_DIR, "src", "engine.py")):
-    if REPO_URL and "YOUR_" not in REPO_URL:
-        subprocess.run(["git", "clone", "-b", BRANCH, REPO_URL, REPO_DIR], check=True)
+elif REPO_URL.strip():
+    if not os.path.exists(os.path.join(REPO_DIR, ".git")):
+        subprocess.run(["git", "clone", REPO_URL.strip(), REPO_DIR], check=True)
     else:
-        raise RuntimeError(
-            "Set REPO_URL to your GitHub repo URL (e.g. https://github.com/<user>/ravenedge-video-editor.git) "
-            "and re-run Cell 1."
-        )
-elif os.path.exists(os.path.join(REPO_DIR, ".git")):
-    subprocess.run(["git", "-C", REPO_DIR, "pull", "--ff-only"], check=False)
+        subprocess.run(["git", "-C", REPO_DIR, "pull", "--ff-only"], check=False)
+elif not os.path.exists(os.path.join(REPO_DIR, "src", "engine.py")):
+    # Self-extract bundled repo files so Colab works immediately with zero configuration
+    _BUNDLE = json.loads({bundle_json!r})
+    for rel, b64 in _BUNDLE.items():
+        dst = os.path.join(REPO_DIR, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "wb") as f:
+            f.write(base64.b64decode(b64))
 
 if REPO_DIR not in sys.path:
     sys.path.insert(0, REPO_DIR)
 
 req = os.path.join(REPO_DIR, "requirements.txt")
-if os.path.exists(req):
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", req], check=True)
-else:
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "faster-whisper", "anthropic", "Pillow", "numpy", "opencv-python-headless", "cairosvg", "pandas"], check=True)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", req], check=True)
 
 if not shutil.which("rsvg-convert"):
     subprocess.run(["apt-get", "update", "-qq"], check=False)
@@ -265,7 +277,7 @@ def build():
     cells = [
         cell("markdown", INTRO),
         cell("code", KEEP_ALIVE_CELL),
-        cell("code", CELL_1_SETUP),
+        cell("code", build_setup_cell()),
         cell("code", CELL_2_INPUT),
         cell("code", CELL_3_RENDER),
     ]
